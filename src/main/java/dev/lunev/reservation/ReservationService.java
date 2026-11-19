@@ -5,39 +5,22 @@ package dev.lunev.reservation;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class ReservationService {
 
-    private final Map<Long, Reservation> reservationMap = Map.of(
-            1L, new Reservation(
-                    1L,
-                    101L,
-                    41L,
-                    LocalDate.now(),
-                    LocalDate.now().plusDays(5),
-                    ReservationStatus.APPROVED
-            ),
-            2L, new Reservation(
-                    2L,
-                    102L,
-                    42L,
-                    LocalDate.now(),
-                    LocalDate.now().plusDays(5),
-                    ReservationStatus.APPROVED
-            ),
-            3L, new Reservation(
-                    3L,
-                    103L,
-                    43L,
-                    LocalDate.now(),
-                    LocalDate.now().plusDays(5),
-                    ReservationStatus.APPROVED
-            )
-    );
+    private final Map<Long, Reservation> reservationMap;
+    private final AtomicLong idCounter;
+
+    public ReservationService() {
+        reservationMap = new HashMap<>();
+        idCounter = new AtomicLong();
+    }
 
     public List<Reservation> findAllReservations() {
         return reservationMap.values().stream().toList();
@@ -50,5 +33,24 @@ public class ReservationService {
             throw new NoSuchElementException("Not found reservation by id = " + id);
         }
         return reservationMap.get(id);
+    }
+
+    public Reservation createReservation(Reservation reservationToCreate) {
+        if(reservationToCreate.id() != null) {
+            throw new IllegalArgumentException("Id should be empty");
+        }
+        if(reservationToCreate.status() != null) {
+            throw new IllegalArgumentException("Status should be empty");
+        }
+        var newReservation = new Reservation(
+                idCounter.incrementAndGet(),
+                reservationToCreate.userId(),
+                reservationToCreate.roomId(),
+                reservationToCreate.startDate(),
+                reservationToCreate.endDate(),
+                ReservationStatus.PENDING
+        );
+        reservationMap.put(newReservation.id(), newReservation);
+        return newReservation;
     }
 }
