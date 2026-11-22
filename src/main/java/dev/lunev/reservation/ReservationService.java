@@ -2,25 +2,20 @@ package dev.lunev.reservation;
 
 //Занимается обработкой бизнесс логики бронирования комнат в отеле
 
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class ReservationService {
 
-    private final Map<Long, Reservation> reservationMap;
-    private final AtomicLong idCounter;
     private final ReservationRepository repository;
 
     public ReservationService(ReservationRepository repository) {
         this.repository = repository;
-        reservationMap = new HashMap<>();
-        idCounter = new AtomicLong();
+
     }
 
     public List<Reservation> findAllReservations() {
@@ -28,26 +23,19 @@ public class ReservationService {
         List<ReservationEntity> allEntities = repository.findAll();
 
         return allEntities.stream()
-                .map(it ->
-                    new Reservation(
-                            it.getId(),
-                            it.getUserId(),
-                            it.getRoomId(),
-                            it.getStartDate(),
-                            it.getEndDate(),
-                            it.getStatus()
-                    )
-                ).toList();
+                .map(this::toDomainReservation)
+                .toList();
 
     }
 
     public Reservation getReservationById(
             Long id
     ) {
-        if (!reservationMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found reservation by id = " + id);
-        }
-        return reservationMap.get(id);
+        ReservationEntity reservationEntity = repository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Not found reservation by id = " + id
+                ));
+        return toDomainReservation(reservationEntity);
     }
 
     public Reservation createReservation(Reservation reservationToCreate) {
@@ -57,99 +45,99 @@ public class ReservationService {
         if(reservationToCreate.status() != null) {
             throw new IllegalArgumentException("Status should be empty");
         }
-        var newReservation = new Reservation(
-                idCounter.incrementAndGet(),
+        var entityToSave = new ReservationEntity (
+                null,
                 reservationToCreate.userId(),
                 reservationToCreate.roomId(),
                 reservationToCreate.startDate(),
                 reservationToCreate.endDate(),
                 ReservationStatus.PENDING
         );
-        reservationMap.put(newReservation.id(), newReservation);
-        return newReservation;
+        var savedEntity = repository.save(entityToSave);
+        return toDomainReservation(savedEntity);
     }
 
     public Reservation updateReservation(
             Long id,
             Reservation reservationToUpdate
     ) {
-        if (!reservationMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found reservation by id = " + id);
+        var reservationEntity = repository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Not found reservation by id = " + id));
+
+        if(reservationEntity.getStatus() != ReservationStatus.PENDING) {
+            throw new IllegalStateException("Cannot modify reservation with status=" + reservationEntity.getStatus());
         }
-        var reservation = reservationMap.get(id);
-        if(reservation.status() != ReservationStatus.PENDING) {
-            throw new IllegalStateException("Cannot modify reservation with status=" + reservation.status());
-        }
-        var updatedReservation = new Reservation(
-                reservation.id(),
+        var reservationToSave = new ReservationEntity(
+                reservationEntity.getId(),
                 reservationToUpdate.userId(),
                 reservationToUpdate.roomId(),
                 reservationToUpdate.startDate(),
                 reservationToUpdate.endDate(),
                 ReservationStatus.PENDING
         );
-        reservationMap.put(reservation.id(), updatedReservation);
-        return updatedReservation;
+        var updatedReservation = repository.save(reservationToSave);
+        return toDomainReservation(updatedReservation);
 
-    }
-
-    public void deleteReservation(Long id) {
-        if (!reservationMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found reservation by id = " + id);
+    }public void deleteReservation(Long id) {
+        if (!repository.existsById(id)) {
+            throw new EntityNotFoundException("Not found reservation by id = " + id);
         }
-        reservationMap.remove(id);
+        repository.deleteById(id);
     }
 
     public Reservation approveReservation(Long id) {
-        if (!reservationMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found reservation by id = " + id);
+        var reservationEntity = repository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Not found reservation by id = " + id));
+
+        if(reservationEntity.getStatus() != ReservationStatus.PENDING) {
+            throw new IllegalStateException("Cannot approve reservation: status=" + reservationEntity.getStatus());
         }
-        var reservation = reservationMap.get(id);
-        if(reservation.status() != ReservationStatus.PENDING) {
-            throw new IllegalStateException("Cannot approve reservation: status=" + reservation.status());
-        }
-        var isConflict = isReservationConflict(reservation);
+
+        var isConflict = isReservationConflict(reservationEntity);
+
         if (isConflict) {
             throw new IllegalStateException("Cannot approve reservation because of conflict");
         }
 
-        var approvedReservation = new Reservation(
-                reservation.id(),
-                reservation.userId(),
-                reservation.roomId(),
-                reservation.startDate(),
-                reservation.endDate(),
-                ReservationStatus.APPROVED
-        );
-        reservationMap.put(reservation.id(), approvedReservation);
-        return approvedReservation;
+        reservationEntity.setStatus(ReservationStatus.APPROVED);
+        repository.save(reservationEntity);
+
+        return toDomainReservation(reservationEntity);
     }
 
     private boolean isReservationConflict(
-        Reservation reservation
+        ReservationEntity reservation
     ) {
-//        for (Reservation existingReservation: reservationMap.values()) {
-//            if(reservation.id().equals(existingReservation.id())){
-//                continue;
-//            }
-//            if(!reservation.roomId().equals(existingReservation.roomId())) {
-//                continue;
-//            }
-//            if(!existingReservation.status().equals(ReservationStatus.APPROVED)){
-//                continue;
-//            }
-//            if(reservation.startDate().isBefore(existingReservation.endDate()) &&
-//            existingReservation.startDate().isBefore(reservation.endDate())) {
-//                return true;
-//            }
-//        }
-//        return false;
-        return reservationMap.values().stream()
-                .filter(existing -> !reservation.id().equals(existing.id()))
-                .filter(existing -> reservation.roomId().equals(existing.roomId()))
-                .filter(existing -> existing.status() == ReservationStatus.APPROVED)
-                .anyMatch(existing -> reservation.startDate().isBefore(existing.endDate())
-                        && existing.startDate().isBefore(reservation.endDate()));
+        var allReservations = repository.findAll();
+        for (ReservationEntity existingReservation: allReservations) {
+            if(reservation.getId().equals(existingReservation.getId())){
+                continue;
+            }
+            if(!reservation.getRoomId().equals(existingReservation.getRoomId())) {
+                continue;
+            }
+            if(!existingReservation.getStatus().equals(ReservationStatus.APPROVED)){
+                continue;
+            }
+            if(reservation.getStartDate().isBefore(existingReservation.getEndDate()) &&
+            existingReservation.getStartDate().isBefore(reservation.getEndDate())) {
+                return true;
+            }
+        }
+        return false;
 
+    }
+
+    private Reservation toDomainReservation(
+        ReservationEntity reservation
+    ) {
+         return new Reservation(
+                 reservation.getId(),
+                 reservation.getUserId(),
+                 reservation.getRoomId(),
+                 reservation.getStartDate(),
+                 reservation.getEndDate(),
+                 reservation.getStatus()
+         );
     }
 }
