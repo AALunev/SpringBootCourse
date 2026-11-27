@@ -43,15 +43,14 @@ public class ReservationService {
     }
 
     public Reservation createReservation(Reservation reservationToCreate) {
-        if(reservationToCreate.id() != null) {
-            throw new IllegalArgumentException("Id should be empty");
-        }
         if(reservationToCreate.status() != null) {
             throw new IllegalArgumentException("Status should be empty");
         }
-//        if(reservationToCreate.roomId().equals(100L)) {
-//            throw new RuntimeException("test exception");
-//        }
+
+        if(!reservationToCreate.endDate().isAfter(reservationToCreate.startDate())){
+            throw new IllegalArgumentException("EndDate should be after StartDate");
+        }
+
         var entityToSave = new ReservationEntity (
                 null,
                 reservationToCreate.userId(),
@@ -74,6 +73,9 @@ public class ReservationService {
         if(reservationEntity.getStatus() != ReservationStatus.PENDING) {
             throw new IllegalStateException("Cannot modify reservation with status=" + reservationEntity.getStatus());
         }
+        if(!reservationToUpdate.endDate().isAfter(reservationToUpdate.startDate())){
+            throw new IllegalArgumentException("EndDate should be after StartDate");
+        }
         var reservationToSave = new ReservationEntity(
                 reservationEntity.getId(),
                 reservationToUpdate.userId(),
@@ -89,9 +91,15 @@ public class ReservationService {
 
     @Transactional
     public void cancelReservation(Long id) {
-        if (!repository.existsById(id)) {
-            throw new EntityNotFoundException("Not found reservation by id = " + id);
+        var reservation = repository.findById(id)
+                        .orElseThrow(() -> new EntityNotFoundException("Not found reservation by id = " + id));
+        if(reservation.getStatus().equals(ReservationStatus.APPROVED)) {
+            throw new  IllegalMonitorStateException("Cannot cancel approved reservation. Please contact with manager");
         }
+        if(reservation.getStatus().equals(ReservationStatus.CANCELLED)) {
+            throw new IllegalMonitorStateException("Cannot cancel reservation. Reservation was already canceled.");
+        }
+
         repository.setStatus(id, ReservationStatus.CANCELLED);
         log.info("Successfully cancelled reservation: id={}", id);
     }
