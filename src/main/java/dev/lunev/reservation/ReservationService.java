@@ -49,6 +49,9 @@ public class ReservationService {
         if(reservationToCreate.status() != null) {
             throw new IllegalArgumentException("Status should be empty");
         }
+//        if(reservationToCreate.roomId().equals(100L)) {
+//            throw new RuntimeException("test exception");
+//        }
         var entityToSave = new ReservationEntity (
                 null,
                 reservationToCreate.userId(),
