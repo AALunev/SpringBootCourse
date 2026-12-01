@@ -1,7 +1,5 @@
-package dev.lunev.reservation;
+package dev.lunev.reservation.reservations;
 
-import jakarta.persistence.Column;
-import jakarta.transaction.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -51,4 +49,19 @@ public interface ReservationRepository extends JpaRepository<ReservationEntity, 
             @Param("id") Long id,
             @Param("status") ReservationStatus reservationStatus
     );
+
+    @Query("""
+            SELECT r.id from ReservationEntity r
+                WHERE r.roomId = :roomId
+                and :startDate < r.endDate
+                and r.startDate < :endDate
+                and r.status = :status
+            """)
+    List<Long> findConflictReservationIds(
+            @Param("roomId") Long roomId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("status") ReservationStatus status
+    );
+
 }

@@ -1,4 +1,4 @@
-package dev.lunev.reservation;
+package dev.lunev.reservation.web;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.slf4j.LoggerFactory;

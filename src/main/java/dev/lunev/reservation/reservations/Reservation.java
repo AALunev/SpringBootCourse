@@ -1,4 +1,4 @@
-package dev.lunev.reservation;
+package dev.lunev.reservation.reservations;
 
 
 import jakarta.validation.constraints.FutureOrPresent;
