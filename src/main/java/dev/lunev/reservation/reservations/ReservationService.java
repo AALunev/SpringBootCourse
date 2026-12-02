@@ -2,6 +2,7 @@ package dev.lunev.reservation.reservations;
 
 //Занимается обработкой бизнесс логики бронирования комнат в отеле
 
+import dev.lunev.reservation.reservations.availability.ReservationAvailabilityService;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import org.slf4j.Logger;
@@ -9,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.util.*;
 
 @Service
@@ -21,12 +21,15 @@ public class ReservationService {
 
     private final ReservationMapper mapper;
 
+    private final ReservationAvailabilityService availabilityService;
+
     public ReservationService(
             ReservationRepository repository,
-            ReservationMapper mapper
+            ReservationMapper mapper, ReservationAvailabilityService service
     ) {
         this.repository = repository;
         this.mapper = mapper;
+        this.availabilityService = service;
     }
 
     public List<Reservation> searchAllByFilter(
@@ -124,13 +127,13 @@ public class ReservationService {
             throw new IllegalStateException("Cannot approve reservation: status=" + reservationEntity.getStatus());
         }
 
-        var isConflict = isReservationConflict(
+        var isAvailableToApprove = availabilityService.isReservationAvailable(
                 reservationEntity.getRoomId(),
                 reservationEntity.getStartDate(),
                 reservationEntity.getEndDate()
         );
 
-        if (isConflict) {
+        if (!isAvailableToApprove) {
             throw new IllegalStateException("Cannot approve reservation because of conflict");
         }
 
@@ -139,24 +142,5 @@ public class ReservationService {
 
         return mapper.toDomain(reservationEntity);
     }
-
-    private boolean isReservationConflict(
-            Long roomId,
-            LocalDate startDate,
-            LocalDate endDate
-    ) {
-        List<Long> conflictingIds = repository.findConflictReservationIds(
-                roomId,
-                startDate,
-                endDate,
-                ReservationStatus.APPROVED
-        );
-        if(conflictingIds.isEmpty()) {
-            return false;
-        }
-        log.info("Conflicting with: ids={}", conflictingIds);
-        return true;
-    }
-
 
 }
